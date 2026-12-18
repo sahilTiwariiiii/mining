@@ -24,6 +24,7 @@ import {
   type Item,
   type Party,
   type Yard,
+  type SiteGst,
   type SiteInfo,
   invoiceBalance,
   invoiceTdsTotal,
@@ -629,13 +630,15 @@ function DocLine({ label, value }: { label: string; value?: string | undefined }
   );
 }
 
-function SheetFrame({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+function SheetFrame({ title, note, site, gst, children }: { title: string; note: string; site?: SiteInfo | undefined; gst?: SiteGst | undefined; children: ReactNode }) {
+  const heading = site?.name || "SHRI ANAND GROUP";
+  const watermark = `${heading.toUpperCase()} ${heading.toUpperCase()}`;
   return (
     <div className="invoice-sheet relative overflow-hidden bg-white text-[#1b2430] shadow-2xl" style={{ WebkitPrintColorAdjust: "exact", printColorAdjust: "exact" }}>
       <div aria-hidden className="pointer-events-none absolute inset-0 flex flex-col justify-around overflow-hidden">
         {[0, 1, 2, 3].map((r) => (
           <div key={r} className={`-rotate-[30deg] whitespace-nowrap text-[46px] font-black tracking-[0.2em] text-[#1f3a5f]/[0.07] ${r % 2 ? "ml-24" : ""}`}>
-            SHRI ANAND GROUP SHRI ANAND GROUP
+            {watermark}
           </div>
         ))}
       </div>
@@ -648,9 +651,10 @@ function SheetFrame({ title, note, children }: { title: string; note: string; ch
               <path d="M14 38 L24 22 L34 38 Z" fill="#f2b705" />
             </svg>
             <div>
-              <div className="text-2xl font-extrabold tracking-wide text-[#1f3a5f]">SHRI ANAND GROUP</div>
-              <div className="text-[12px] text-[#33507a]">Mining, Sales &amp; Accounts Management</div>
-              <div className="text-[11px] text-[#5b6675]">Head Office: {OFFICES[0]?.city}, India</div>
+              <div className="text-2xl font-extrabold tracking-wide text-[#1f3a5f]">{heading}</div>
+              <div className="text-[12px] text-[#33507a]">{site ? `${site.place} · ${site.mineral}` : `Head Office: ${OFFICES[0]?.city}, India`}</div>
+              {gst?.address && <div className="text-[11px] text-[#5b6675]">{gst.address}</div>}
+              {gst?.gstin && <div className="text-[11px] font-semibold text-[#1f3a5f]">GSTIN: {gst.gstin}</div>}
             </div>
           </div>
           <div className="text-right">
@@ -664,7 +668,7 @@ function SheetFrame({ title, note, children }: { title: string; note: string; ch
   );
 }
 
-function DispatchReport({ m, sites }: { m: Movement; sites: SiteInfo[] }) {
+function DispatchReport({ m, sites, siteGst }: { m: Movement; sites: SiteInfo[]; siteGst: Record<number, SiteGst> }) {
   const site = sites.find((s) => s.id === m.siteId);
   const list = m.dispatches ?? [];
   const sum = (pick: (x: DispatchRecord) => number) => list.reduce((a, x) => a + pick(x), 0);
@@ -672,7 +676,7 @@ function DispatchReport({ m, sites }: { m: Movement; sites: SiteInfo[] }) {
   const th = "border border-[#1f3a5f] px-2 py-1";
   const td = "border border-[#c9d3df] px-2 py-1";
   return (
-    <SheetFrame title="DETAILS OF GOODS DISPATCH" note={`Annexure to Invoice No. ${m.details.invoiceNo || m.docNo}`}>
+    <SheetFrame title="DETAILS OF GOODS DISPATCH" note={`Annexure to Invoice No. ${m.details.invoiceNo || m.docNo}`} site={site} gst={siteGst[m.siteId]}>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 bg-[#eef3f8] px-3 py-2 text-[12px]">
         <span><b className="text-[#1f3a5f]">Location:</b> {site?.name}, {site?.place}</span>
         <span><b className="text-[#1f3a5f]">Material:</b> {m.material}</span>
@@ -737,7 +741,7 @@ function DispatchReport({ m, sites }: { m: Movement; sites: SiteInfo[] }) {
       <div className="mt-12 flex justify-between text-[12px]">
         <div className="border-t border-[#1b2430] pt-1">Weighbridge Operator</div>
         <div className="text-right">
-          <div className="font-semibold">For SHRI ANAND GROUP</div>
+          <div className="font-semibold">For {site?.name || "SHRI ANAND GROUP"}</div>
           <div className="mt-8 border-t border-[#1b2430] pt-1">Authorised Signatory</div>
         </div>
       </div>
@@ -863,6 +867,7 @@ function InvoicePayments({ m, canPay }: { m: Movement; canPay: boolean }) {
 
 function InvoiceModal({ m, onClose, canPay, sites }: { m: Movement; onClose: () => void; canPay: boolean; sites: SiteInfo[] }) {
   const site = sites.find((s) => s.id === m.siteId);
+  const siteGst = useErp((s) => s.siteGst);
   const payments = useErp((s) => s.customerPayments);
   const setMovementSignature = useErp((s) => s.setMovementSignature);
   const tdsTotal = invoiceTdsTotal(m, payments);
@@ -926,7 +931,7 @@ function InvoiceModal({ m, onClose, canPay, sites }: { m: Movement; onClose: () 
 
         <div className="print-area space-y-4">
           {showInvoice && (
-            <SheetFrame title={docTitle(m)} note="Original for Buyer">
+            <SheetFrame title={docTitle(m)} note="Original for Buyer" site={site} gst={siteGst[m.siteId]}>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 bg-[#eef3f8] px-3 py-2 text-[12px]">
                 <span><b className="text-[#1f3a5f]">Source:</b> {sourceLabel}</span>
                 <span><b className="text-[#1f3a5f]">Material:</b> {m.material}</span>
@@ -1031,7 +1036,7 @@ function InvoiceModal({ m, onClose, canPay, sites }: { m: Movement; onClose: () 
               <div className="mt-10 flex justify-between text-[12px]">
                 <div className="self-end border-t border-[#1b2430] pt-1">Receiver&apos;s Signature</div>
                 <div className="text-right">
-                  <div className="font-semibold">For SHRI ANAND GROUP</div>
+                  <div className="font-semibold">For {site?.name || "SHRI ANAND GROUP"}</div>
                   {m.signature ? (
                     <img src={m.signature} alt="Authorised Signature" className="ml-auto mt-1 h-12 object-contain" />
                   ) : (
@@ -1042,7 +1047,7 @@ function InvoiceModal({ m, onClose, canPay, sites }: { m: Movement; onClose: () 
               </div>
             </SheetFrame>
           )}
-          {showReport && <DispatchReport m={m} sites={sites} />}
+          {showReport && <DispatchReport m={m} sites={sites} siteGst={siteGst} />}
         </div>
       </div>
     </div>
