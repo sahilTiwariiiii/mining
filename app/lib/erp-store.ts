@@ -56,6 +56,7 @@ export type DispatchRecord = {
   vehicleNo: string;
   lrNo: string;
   biltyNo?: string | undefined;
+  etpNo?: string | undefined;
   driver: string;
   date: string;
   slipNo: string;
@@ -702,6 +703,44 @@ export function siteTotals(days: DayEntry[], siteId: number) {
       }),
       { produced: 0, paid: 0, due: 0, approved: 0, pendingTest: 0 },
     );
+}
+
+const STATE_BY_CODE: Record<string, string> = {
+  "01": "jammu and kashmir", "02": "himachal pradesh", "03": "punjab", "04": "chandigarh",
+  "05": "uttarakhand", "06": "haryana", "07": "delhi", "08": "rajasthan", "09": "uttar pradesh",
+  "10": "bihar", "11": "sikkim", "12": "arunachal pradesh", "13": "nagaland", "14": "manipur",
+  "15": "mizoram", "16": "tripura", "17": "meghalaya", "18": "assam", "19": "west bengal",
+  "20": "jharkhand", "21": "odisha", "22": "chhattisgarh", "23": "madhya pradesh", "24": "gujarat",
+  "26": "dadra and nagar haveli", "27": "maharashtra", "29": "karnataka", "30": "goa",
+  "32": "kerala", "33": "tamil nadu", "34": "puducherry", "36": "telangana", "37": "andhra pradesh",
+};
+
+const detectState = (gstin?: string, text?: string): string | null => {
+  const code = (gstin ?? "").trim().slice(0, 2);
+  if (STATE_BY_CODE[code]) return STATE_BY_CODE[code]!;
+  const low = (text ?? "").toLowerCase();
+  for (const name of Object.values(STATE_BY_CODE)) {
+    if (low.includes(name)) return name;
+  }
+  return null;
+};
+
+/** Returns true when source and destination are in different states (IGST applies instead of CGST + SGST). */
+export function isInterState(opts: {
+  sourceGstin?: string | undefined;
+  sourcePlace?: string | undefined;
+  buyerGstin?: string | undefined;
+  destination?: string | undefined;
+}): boolean {
+  const sCode = (opts.sourceGstin ?? "").trim().slice(0, 2);
+  const bCode = (opts.buyerGstin ?? "").trim().slice(0, 2);
+  if (/^\d{2}$/.test(sCode) && /^\d{2}$/.test(bCode)) {
+    return sCode !== bCode;
+  }
+  const sState = detectState(opts.sourceGstin, opts.sourcePlace);
+  const dState = detectState(opts.buyerGstin, opts.destination);
+  if (sState && dState) return sState !== dState;
+  return false;
 }
 
 export type RoyaltyState = "Paid" | "Partially Paid" | "Pending";

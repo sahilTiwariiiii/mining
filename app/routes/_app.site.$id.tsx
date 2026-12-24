@@ -28,6 +28,7 @@ import {
   type SiteInfo,
   invoiceBalance,
   invoiceTdsTotal,
+  isInterState,
   yardClosing,
   type TestStatus,
 } from "@/lib/erp-store";
@@ -39,7 +40,7 @@ type Tab = "prod" | "test" | "royalty" | "sales" | "att";
 type Dest = "customer" | "stockyard" | "own";
 type V = Record<string, string>;
 type Field = { name: string; label: string; kind?: "text" | "date" | "num" | "area" | "ro" | "select"; options?: string[]; optionsFor?: (current: V) => string[]; def?: string };
-type VRow = { lrNo: string; biltyNo: string; vehicleNo: string; driver: string; date: string; slipNo: string; gross: string; tare: string; grn: string };
+type VRow = { lrNo: string; biltyNo: string; etpNo: string; vehicleNo: string; driver: string; date: string; slipNo: string; gross: string; tare: string; grn: string };
 type FormCfg = {
   title: string;
   fields: Field[];
@@ -55,7 +56,7 @@ type FormCfg = {
   save: (v: V, rows: VRow[], source: MovementSource, sourceYard: string, signature: string, deductLoss: boolean) => string | null;
 };
 
-const newRow = (): VRow => ({ lrNo: "", biltyNo: "", vehicleNo: "", driver: "", date: TODAY, slipNo: "", gross: "", tare: "", grn: "" });
+const newRow = (): VRow => ({ lrNo: "", biltyNo: "", etpNo: "", vehicleNo: "", driver: "", date: TODAY, slipNo: "", gross: "", tare: "", grn: "" });
 const rowNet = (r: VRow) => Math.max(0, num(r.gross) - num(r.tare));
 const rowGrn = (r: VRow) => (r.grn.trim() ? num(r.grn) : rowNet(r));
 const rowLost = (r: VRow) => Math.max(0, rowNet(r) - rowGrn(r));
@@ -187,7 +188,7 @@ function DocForm({ cfg, canSubmit }: { cfg: FormCfg; canSubmit: boolean }) {
             <table className="w-full border-collapse text-[11px]">
               <thead>
                 <tr className="text-left">
-                  {["#", "LR No.", "Builty No.", "Vehicle No.", "Transporter Name", "Date", "Weighbridge Slip No.", "Gross Qty", "Vehicle Wt.", "Net Qty", "GRN", "Loss in Transit", ""].map((h) => <th key={h} className="border-b border-[#c9d3df] px-1 py-1">{h}</th>)}
+                  {["#", "LR No.", "Builty No.", "ETP No.", "Vehicle No.", "Transporter Name", "Date", "Weighbridge Slip No.", "Gross Qty", "Vehicle Wt.", "Net Qty", "GRN", "Loss in Transit", ""].map((h) => <th key={h} className="border-b border-[#c9d3df] px-1 py-1">{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -196,6 +197,7 @@ function DocForm({ cfg, canSubmit }: { cfg: FormCfg; canSubmit: boolean }) {
                     <td className="px-1">{i + 1}</td>
                     <td className="p-1"><input className={input} value={r.lrNo} onChange={(e) => setRow(i, { lrNo: e.target.value })} /></td>
                     <td className="p-1"><input className={input} value={r.biltyNo} onChange={(e) => setRow(i, { biltyNo: e.target.value })} /></td>
+                    <td className="p-1"><input className={input} value={r.etpNo} onChange={(e) => setRow(i, { etpNo: e.target.value })} /></td>
                     <td className="p-1"><input className={input} value={r.vehicleNo} onChange={(e) => setRow(i, { vehicleNo: e.target.value })} /></td>
                     <td className="p-1"><input className={input} value={r.driver} onChange={(e) => setRow(i, { driver: e.target.value })} /></td>
                     <td className="p-1"><input type="date" className={input} value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} /></td>
@@ -344,14 +346,11 @@ function vehicleForm(
     { name: "billTo", label: "Bill To Address", kind: "area" },
     { name: "shipTo", label: "Ship To Address", kind: "area" },
     { name: "poNo", label: "PO Number", kind: allPos.length > 0 ? "select" : "text", options: allPos, optionsFor: poOptionsFor },
-    { name: "etpNo", label: "ETP Number" },
     { name: "item", label: "Name of Item", kind: "select", options: itemOptions, def: mineral },
     { name: "description", label: "Description of Service" },
     { name: "hsnSac", label: "HSN / SAC Code" },
     { name: "net", label: "Total Dispatched Net Qty (T)", kind: "ro" },
     { name: "weightOfVehicles", label: "Weight of Vehicles / Tare (T)", kind: "ro" },
-    { name: "grnTotal", label: "GRN Qty from Vehicles (T)", kind: "ro" },
-    { name: "finalGrn", label: "Final GRN Approved Qty (T)", kind: "num" },
     { name: "loss", label: "Loss in Transit (T)", kind: "ro" },
     { name: "rate", label: "Rate (Rs/T)", kind: "num" },
     { name: "grossTotal", label: "Amount", kind: "ro" },
@@ -360,7 +359,7 @@ function vehicleForm(
     { name: "footnote", label: "Invoice Footnote", kind: "area", def: DEFAULT_FOOTNOTE },
   ];
   const dispatchesOf = (rows: VRow[]): DispatchRecord[] =>
-    rows.map((r) => ({ vehicleNo: r.vehicleNo.trim(), lrNo: r.lrNo.trim(), biltyNo: r.biltyNo.trim(), driver: r.driver.trim(), date: r.date, slipNo: r.slipNo.trim(), gross: num(r.gross), tare: num(r.tare), net: rowNet(r), grn: rowGrn(r) }));
+    rows.map((r) => ({ vehicleNo: r.vehicleNo.trim(), lrNo: r.lrNo.trim(), biltyNo: r.biltyNo.trim(), etpNo: r.etpNo.trim(), driver: r.driver.trim(), date: r.date, slipNo: r.slipNo.trim(), gross: num(r.gross), tare: num(r.tare), net: rowNet(r), grn: rowGrn(r) }));
   const grnSum = (rows: VRow[]) => rows.reduce((a, r) => a + rowGrn(r), 0);
   return {
     title: "Invoice by Vehicle (1 to 5 Vehicles)",
@@ -379,7 +378,6 @@ function vehicleForm(
         ...weights({ ...v, gross: String(net), tare: "0", loss: deductLoss ? String(lost) : "0" }),
         loss: lost.toFixed(2),
         weightOfVehicles: rows.reduce((a, r) => a + num(r.tare), 0).toFixed(2),
-        grnTotal: grnSum(rows).toFixed(2),
       };
     },
     validate: (v, rows, source, sourceYard) => {
@@ -395,9 +393,6 @@ function vehicleForm(
       }
       const slips = rows.map((r) => r.slipNo.trim().toLowerCase());
       if (new Set(slips).size !== slips.length) return "Weighbridge slip numbers must be unique within the invoice";
-      if ((v.finalGrn ?? "").trim() && Math.abs(num(v.finalGrn) - grnSum(rows)) > 0.01) {
-        return `Final GRN must equal the vehicle GRN total of ${fmt(grnSum(rows))} T`;
-      }
       return taxCheck(v);
     },
     save: (v, rows, source, sourceYard, signature, deductLoss) =>
@@ -699,6 +694,7 @@ function DispatchReport({ m, sites, siteGst }: { m: Movement; sites: SiteInfo[];
             <th className={`${th} text-left`}>S.No</th>
             <th className={`${th} text-left`}>LR No.</th>
             <th className={`${th} text-left`}>Builty No.</th>
+            <th className={`${th} text-left`}>ETP No.</th>
             <th className={`${th} text-left`}>Date</th>
             <th className={`${th} text-left`}>Vehicle No.</th>
             <th className={`${th} text-left`}>Transporter Name</th>
@@ -716,6 +712,7 @@ function DispatchReport({ m, sites, siteGst }: { m: Movement; sites: SiteInfo[];
               <td className={td}>{i + 1}</td>
               <td className={td}>{x.lrNo || "-"}</td>
               <td className={td}>{x.biltyNo || "-"}</td>
+              <td className={td}>{x.etpNo || "-"}</td>
               <td className={td}>{x.date}</td>
               <td className={td}>{x.vehicleNo}</td>
               <td className={td}>{x.driver || "-"}</td>
@@ -728,7 +725,7 @@ function DispatchReport({ m, sites, siteGst }: { m: Movement; sites: SiteInfo[];
             </tr>
           ))}
           <tr className="bg-[#eef3f8] font-bold text-[#1f3a5f]">
-            <td className={td} colSpan={7}>Total ({list.length} vehicle{list.length === 1 ? "" : "s"})</td>
+            <td className={td} colSpan={8}>Total ({list.length} vehicle{list.length === 1 ? "" : "s"})</td>
             <td className={`${td} text-right`}>{fmt(sum((x) => x.tare))}</td>
             <td className={`${td} text-right`}>{fmt(sum((x) => x.gross))}</td>
             <td className={`${td} text-right`}>{fmt(sum((x) => x.net))}</td>
@@ -749,7 +746,7 @@ function DispatchReport({ m, sites, siteGst }: { m: Movement; sites: SiteInfo[];
   );
 }
 
-function VehicleInvoiceBody({ m }: { m: Movement }) {
+function VehicleInvoiceBody({ m, interState }: { m: Movement; interState: boolean }) {
   const th = "border border-[#1f3a5f] px-2 py-1";
   const td = "border border-[#c9d3df] px-2 py-1";
   const line = "flex justify-between border-b border-[#d5dde7] py-1";
@@ -784,8 +781,14 @@ function VehicleInvoiceBody({ m }: { m: Movement }) {
           <div className={line}><span>Amount</span><span>Rs {fmt(m.qty * m.rate)}</span></div>
           {showLoss && <div className={line}><span>Less: loss in transit ({fmt(m.loss)} T at Rs {fmt(m.rate)})</span><span>- Rs {fmt(m.loss * m.rate)}</span></div>}
           <div className={line}><span>Taxable value</span><span>Rs {fmt(m.taxable)}</span></div>
-          <div className={line}><span>CGST</span><span>Rs {fmt(halfGst)}</span></div>
-          <div className={line}><span>SGST</span><span>Rs {fmt(halfGst)}</span></div>
+          {interState ? (
+            <div className={line}><span>IGST</span><span>Rs {fmt(m.gstAmount)}</span></div>
+          ) : (
+            <>
+              <div className={line}><span>CGST</span><span>Rs {fmt(halfGst)}</span></div>
+              <div className={line}><span>SGST</span><span>Rs {fmt(halfGst)}</span></div>
+            </>
+          )}
           <div className="flex justify-between bg-[#eef3f8] py-1.5 font-bold text-[#1f3a5f]"><span>Invoice total</span><span>Rs {fmt(m.total)}</span></div>
         </div>
       </div>
@@ -883,6 +886,12 @@ function InvoiceModal({ m, onClose, canPay, sites }: { m: Movement; onClose: () 
   const isOwn = m.kind === "own";
   const weights = d.gross ? `Gross ${d.gross} T, Tare ${d.tare || "-"} T, Net ${fmt(m.qty)} T` : "";
   const sourceLabel = m.source === "stockyard" ? `Stockyard (${m.sourceYard})` : `${site?.name ?? ""}, ${site?.place ?? ""}`;
+  const interState = isInterState({
+    sourceGstin: siteGst[m.siteId]?.gstin,
+    sourcePlace: site?.place,
+    buyerGstin: d.gstin,
+    destination: d.shipTo || d.billTo,
+  });
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 p-4 print:static print:bg-white print:p-0">
@@ -941,18 +950,17 @@ function InvoiceModal({ m, onClose, canPay, sites }: { m: Movement; onClose: () 
                 <div>
                   <DocLine label={isStock ? "Challan No." : "Invoice No."} value={isStock ? m.docNo : d.invoiceNo || m.docNo} />
                   <DocLine label={isStock ? "Challan Date" : "Invoice Date"} value={isStock ? d.challanDate || m.date : d.invoiceDate || m.date} />
-                  {!isOwn && <DocLine label="Vehicle No." value={hasDispatch ? `${m.dispatches?.length} vehicle(s) - see Dispatch Report` : m.vehicle} />}
+                  {!isOwn && !hasDispatch && <DocLine label="Vehicle No." value={m.vehicle} />}
                   {isStock && <DocLine label="Transporter Name" value={d.transporter} />}
-                  {!isStock && !isOwn && <DocLine label="LR No(s)." value={hasDispatch ? [...new Set(dispatches.map((x) => x.lrNo))].join(", ") : d.lrNo} />}
+                  {!isStock && !isOwn && !hasDispatch && <DocLine label="LR No(s)." value={d.lrNo} />}
                   {hasDispatch && <DocLine label="Weight of Vehicles (T)" value={fmt(tareTotal)} />}
-                  {!isStock && !isOwn && <DocLine label="Builty No." value={hasDispatch ? [...new Set(dispatches.map((x) => x.biltyNo).filter(Boolean))].join(", ") : d.biltyNo} />}
+                  {!isStock && !isOwn && !hasDispatch && <DocLine label="Builty No." value={d.biltyNo} />}
                 </div>
                 <div>
                   <DocLine label={isStock ? "Stockyard" : isOwn ? "Destination" : "Customer"} value={m.target} />
                   {!isStock && !isOwn && <DocLine label="Buyer GSTIN" value={d.gstin} />}
                   {!isStock && <DocLine label="PO No." value={d.poNo} />}
-                  {!isStock && !isOwn && <DocLine label="ETP No." value={d.etpNo} />}
-                  {!isStock && !isOwn && <DocLine label="Billing mode" value={d.billingMode} />}
+                  {!isStock && !isOwn && !hasDispatch && <DocLine label="ETP No." value={d.etpNo} />}
                 </div>
               </div>
 
@@ -969,7 +977,7 @@ function InvoiceModal({ m, onClose, canPay, sites }: { m: Movement; onClose: () 
                 </div>
               )}
 
-              {hasDispatch ? <VehicleInvoiceBody m={m} /> : (<>
+              {hasDispatch ? <VehicleInvoiceBody m={m} interState={interState} /> : (<>
                 <table className="mt-4 w-full border-collapse text-[12px]">
                   <thead>
                     <tr className="bg-[#1f3a5f] text-white">
@@ -1004,10 +1012,14 @@ function InvoiceModal({ m, onClose, canPay, sites }: { m: Movement; onClose: () 
                     )}
                     <div className="flex justify-between border-b border-[#d5dde7] py-1"><span>{isStock ? "Total Amount" : "Taxable value"}</span><span>Rs {fmt(m.taxable)}</span></div>
                     {!isStock && !isOwn && (
-                      <>
-                        <div className="flex justify-between border-b border-[#d5dde7] py-1"><span>CGST</span><span>Rs {fmt(m.gstAmount / 2)}</span></div>
-                        <div className="flex justify-between border-b border-[#d5dde7] py-1"><span>SGST</span><span>Rs {fmt(m.gstAmount / 2)}</span></div>
-                      </>
+                      interState ? (
+                        <div className="flex justify-between border-b border-[#d5dde7] py-1"><span>IGST</span><span>Rs {fmt(m.gstAmount)}</span></div>
+                      ) : (
+                        <>
+                          <div className="flex justify-between border-b border-[#d5dde7] py-1"><span>CGST</span><span>Rs {fmt(m.gstAmount / 2)}</span></div>
+                          <div className="flex justify-between border-b border-[#d5dde7] py-1"><span>SGST</span><span>Rs {fmt(m.gstAmount / 2)}</span></div>
+                        </>
+                      )
                     )}
                     <div className="flex justify-between bg-[#eef3f8] py-1.5 font-bold text-[#1f3a5f]"><span>{isStock || isOwn ? "Total Amount" : "Invoice total"}</span><span>Rs {fmt(isStock || isOwn ? m.taxable : m.total)}</span></div>
                     {tdsTotal > 0 && (

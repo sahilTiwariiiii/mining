@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { invoiceBalance, invoiceTdsTotal, poolFor, royaltyBalance, royaltyMonthly, royaltyYearly, useErp, yardClosing, type MoveInput } from "./erp-store";
+import { invoiceBalance, invoiceTdsTotal, isInterState, poolFor, royaltyBalance, royaltyMonthly, royaltyYearly, useErp, yardClosing, type MoveInput } from "./erp-store";
 
 const base = (over: Partial<MoveInput>): MoveInput => ({
   kind: "customer",
@@ -213,5 +213,12 @@ describe("erp-store movement rules", () => {
     expect(recordCustomerPayment({ siteId: 1, movementId: inv.id, date: "2026-12-10", amount: 380, tds: 20, mode: "NEFT", ref: "UTR-TDS" })).toBeNull();
     expect(invoiceTdsTotal(inv, useErp.getState().customerPayments)).toBeCloseTo(20);
     expect(invoiceBalance(inv, useErp.getState().customerPayments)).toBeCloseTo(0);
+  });
+
+  it("detects inter-state vs intra-state supply for IGST vs CGST+SGST", () => {
+    expect(isInterState({ sourceGstin: "20AAAAA0000A1Z5", buyerGstin: "27BBBBB0000B1Z5" })).toBe(true);
+    expect(isInterState({ sourceGstin: "20AAAAA0000A1Z5", buyerGstin: "20BBBBB0000B1Z5" })).toBe(false);
+    expect(isInterState({ sourcePlace: "Dhanbad, Jharkhand", destination: "Mumbai, Maharashtra" })).toBe(true);
+    expect(isInterState({ sourcePlace: "Dhanbad, Jharkhand", destination: "Ranchi, Jharkhand" })).toBe(false);
   });
 });
